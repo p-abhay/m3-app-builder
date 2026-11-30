@@ -48,9 +48,11 @@ function getMarginCss(node: ComponentNode): string | undefined {
   return `${m.top}px ${m.right}px ${m.bottom}px ${m.left}px`;
 }
 
-function getWidthStyle(node: ComponentNode): CSSProperties {
+function getWidthStyle(node: ComponentNode, inRow = false): CSSProperties {
   const w = node.style.width;
-  if (w === "fill") return { width: "100%", flex: "1 1 0%" };
+  if (w === "fill") {
+    return inRow ? { flex: "1 1 0%", minWidth: 0 } : { width: "100%" };
+  }
   if (typeof w === "number") return { width: `${w}px` };
   return {};
 }
@@ -296,8 +298,23 @@ export function M3NodeRenderer({
           }
         : {};
 
+  const parentNode = node.parentId ? screen.nodes[node.parentId] : undefined;
+  const inRowContainer = Boolean(
+    parentNode && parentNode.type === "Row" && !parentNode.props.wrap,
+  );
+  const inVerticalContainer =
+    !isSlotRoot &&
+    Boolean(
+      parentNode &&
+        (parentNode.type === "Column" ||
+          parentNode.type === "Card" ||
+          parentNode.type === "DataList" ||
+          parentNode.type === "ModalBottomSheet"),
+    );
+  const verticalChildStyle: CSSProperties = inVerticalContainer ? { flexShrink: 0 } : {};
   const alignSelfStyle = !isBodyRoot ? getAlignSelfStyle(node) : {};
   const nodeFrameStyle: CSSProperties = {
+    ...verticalChildStyle,
     ...alignSelfStyle,
     ...dndTransformStyle,
     ...selectionRingStyle,
@@ -536,7 +553,7 @@ export function M3NodeRenderer({
                 }
               : handleNodeClick
           }
-          className={`flex flex-col ${isBodyRoot && scrollable ? "no-scrollbar flex-1 overflow-y-auto" : ""} ${!isBodyRoot && (!isPreview || (node.action && node.action.type !== "none")) ? "cursor-pointer" : ""}`}
+          className={`flex flex-col ${isBodyRoot && scrollable ? "no-scrollbar flex-1 min-h-0 overflow-y-auto" : ""} ${!isBodyRoot && (!isPreview || (node.action && node.action.type !== "none")) ? "cursor-pointer" : ""}`}
           style={{
             gap: connected ? 3 : gap ?? spacing.itemGap,
             alignItems: alignMap[horizontalAlignment] ?? "stretch",
@@ -822,12 +839,13 @@ export function M3NodeRenderer({
           className="m3-press inline-flex items-center justify-center gap-1.5 px-4 cursor-pointer disabled:opacity-45"
           style={{
             height: spacing.controlHeight - 2,
+            minHeight: spacing.controlHeight - 2,
             borderRadius: renderConnectedRadius(
               node.style.cornerRadius ?? shapes.full,
             ),
             ...styleByVariant[variant],
             ...typeStyle("labelLarge"),
-            ...getWidthStyle(node),
+            ...getWidthStyle(node, inRowContainer),
             ...nodeFrameStyle,
           }}
         >
@@ -1368,6 +1386,7 @@ export function M3NodeRenderer({
           className={`flex items-center gap-2.5 px-4 h-12 ${!isPreview ? "cursor-pointer" : ""}`}
           style={{
             width: node.style.width === "fill" ? "100%" : undefined,
+            minHeight: 48,
             borderRadius: shapes.full,
             backgroundColor: resolveBg(node.style.backgroundToken, palette) ?? palette.surfaceContainerHigh,
             color: palette.onSurface,
@@ -1449,6 +1468,7 @@ export function M3NodeRenderer({
           style={{
             width: node.style.width === "fill" ? "100%" : undefined,
             height: 36,
+            minHeight: 36,
             borderRadius: shapes.full,
             border: `1px solid ${palette.outline}`,
             ...nodeFrameStyle,
@@ -1528,6 +1548,7 @@ export function M3NodeRenderer({
               padding: getPaddingCss(node),
               backgroundColor: resolveBg(node.style.backgroundToken, palette),
               borderRadius: node.style.cornerRadius,
+              ...verticalChildStyle,
               ...alignSelfStyle,
             }}
           >
@@ -1869,6 +1890,7 @@ export function M3NodeRenderer({
             backgroundColor: palette.surfaceContainerHigh,
             borderColor: palette.outlineVariant,
             color: palette.onSurface,
+            ...verticalChildStyle,
             ...dndTransformStyle,
             ...selectionRingStyle,
           }}
@@ -1955,6 +1977,7 @@ export function M3NodeRenderer({
             backgroundColor: palette.surfaceContainerLow,
             borderColor: palette.outlineVariant,
             color: palette.onSurface,
+            ...verticalChildStyle,
             ...dndTransformStyle,
             ...selectionRingStyle,
           }}

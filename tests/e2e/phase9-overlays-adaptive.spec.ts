@@ -178,4 +178,62 @@ test.describe("v0.4.0: Core Components, Modal Overlays, Tablet NavigationRail & 
     await modal.getByTestId("kotlin-file-HomeScreen.kt").click();
     await expect(modal.getByTestId("kotlin-code-viewer")).toContainText(".align(Alignment.CenterHorizontally)");
   });
+
+  test("preserves top SearchBar and SegmentedButton heights without flex-shrink collapse when screen overflows", async ({ page }) => {
+    await page.getByRole("button", { name: "Templates" }).click();
+    const todoCard = page.getByTestId("template-card-todo-app");
+    await todoCard.getByRole("button", { name: "Use Template" }).click();
+    await todoCard.getByRole("button", { name: "Click again to load" }).click();
+
+    const leftSidebar = page.getByTestId("left-sidebar");
+    const rightSidebar = page.getByTestId("right-sidebar");
+    const device = page.getByTestId("android-device-frame");
+
+    await leftSidebar.getByTestId("left-tab-parts").click();
+    const searchInput = leftSidebar.getByPlaceholder("Search components...");
+
+    // Add multiple components (including DataList, Box, fill-width Button, LoadingIndicator, ProgressBar)
+    // to force scaffold-body past the phone frame viewport height
+    for (const [query, type] of [
+      ["Data List", "DataList"],
+      ["Loading", "LoadingIndicator"],
+      ["Progress", "ProgressBar"],
+      ["Button", "Button"],
+      ["Button", "Button"],
+      ["Box", "Box"],
+    ] as const) {
+      await searchInput.fill(query);
+      await leftSidebar.getByTestId(`palette-item-${type}`).click();
+    }
+
+    // Set last Button width to Fill Width inside vertical Column (previously triggered flex: 1 1 0% height collapse)
+    const lastBtn = device.locator('[data-node-type="Button"]').last();
+    await lastBtn.click();
+    await rightSidebar.getByRole("button", { name: "Properties" }).click();
+    await rightSidebar.locator("select").filter({ hasText: "Fill Width" }).first().selectOption("fill");
+
+    const assertHeightsPreserved = async () => {
+      const searchBox = await device.locator('[data-node-type="SearchBar"]').first().boundingBox();
+      const filterBox = await device.locator('[data-node-type="SegmentedButton"]').nth(0).boundingBox();
+      const sortBox = await device.locator('[data-node-type="SegmentedButton"]').nth(1).boundingBox();
+      const btnBox = await device.locator('[data-node-type="Button"]').last().boundingBox();
+
+      expect(searchBox?.height ?? 0).toBeGreaterThanOrEqual(46);
+      expect(filterBox?.height ?? 0).toBeGreaterThanOrEqual(34);
+      expect(sortBox?.height ?? 0).toBeGreaterThanOrEqual(34);
+      expect(btnBox?.height ?? 0).toBeGreaterThanOrEqual(34);
+    };
+
+    await assertHeightsPreserved();
+
+    // Verify scaffold-body scrolls instead of shrinking children, and heights stay intact in Preview too
+    const scrollInfo = await device.getByTestId("scaffold-body").evaluate((el) => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }));
+    expect(scrollInfo.scrollHeight).toBeGreaterThan(scrollInfo.clientHeight);
+
+    await page.getByTestId("mode-preview").click();
+    await assertHeightsPreserved();
+  });
 });
